@@ -1655,7 +1655,10 @@ async function updateUpiQr(){
   const payeeName = settings.payeeName || 'Thillai Decors and Events';
   const invNumEl = document.getElementById('invNumber');
   const invNum = invNumEl ? invNumEl.value : '';
-  const note = invNum ? ('Invoice ' + invNum) : 'Invoice payment';
+  const eventDateEl = document.getElementById('eventDate');
+  const eventDateVal = eventDateEl ? eventDateEl.value.trim() : '';
+  let note = invNum ? ('Invoice ' + invNum) : 'Invoice payment';
+  if(eventDateVal) note += ' - ' + eventDateVal;
   // No amount is included in the QR on purpose — the client enters the amount
   // themselves when they scan, so the same QR works for partial payments too.
   const upiUrl = 'upi://pay?pa=' + encodeURIComponent(upiId) +
@@ -2602,7 +2605,7 @@ async function renderDashboard(){
     if(dashFilter === 'settled' && !(inv.data.kind !== 'quote' && s.balance <= 0)) return false;
     if(dashFilter === 'quote' && inv.data.kind !== 'quote') return false;
     if(q){
-      const hay = ((inv.data.contactName||'') + ' ' + (inv.data.venueName||'')).toLowerCase();
+      const hay = ((inv.data.contactName||'') + ' ' + (inv.data.venueName||'') + ' ' + (inv.data.eventDate||'')).toLowerCase();
       if(!hay.includes(q)) return false;
     }
     return true;
@@ -2620,6 +2623,7 @@ async function renderDashboard(){
       const dateDisp = formatDMY(inv.data.invDate) || inv.data.invDate || '';
       const clientName = escapeHtml(inv.data.contactName) || 'Untitled client';
       const venue = escapeHtml(inv.data.venueName) || 'No venue set';
+      const eventDateDisp = escapeHtml(inv.data.eventDate) || '';
       const isQuote = inv.data.kind === 'quote';
       const invNumDisp = inv.data.invNumber ? escapeHtml(inv.data.invNumber) + ' &middot; ' : '';
       const deletedWhen = formatDMY(new Date(inv.data.deletedAt).toISOString().slice(0,10));
@@ -2632,7 +2636,7 @@ async function renderDashboard(){
                 <div class="inv-name">${clientName}</div>
                 <div class="inv-total">${fmt(s.total)}</div>
               </div>
-              <div class="inv-card-meta">${invNumDisp}${venue} &middot; ${dateDisp}</div>
+              <div class="inv-card-meta">${invNumDisp}${venue}${eventDateDisp ? ' &middot; ' + eventDateDisp : ''} &middot; ${dateDisp}</div>
               <div class="inv-card-bottom">
                 <span class="inv-badge trashed">${isQuote ? 'Quote' : 'Invoice'} · Deleted ${deletedWhen}</span>
               </div>
@@ -2651,6 +2655,7 @@ async function renderDashboard(){
       const dateDisp = formatDMY(inv.data.invDate) || inv.data.invDate || '';
       const clientName = escapeHtml(inv.data.contactName) || 'Untitled client';
       const venue = escapeHtml(inv.data.venueName) || 'No venue set';
+      const eventDateDisp = escapeHtml(inv.data.eventDate) || '';
       const isDue = s.balance > 0;
       const isQuote = inv.data.kind === 'quote';
       const invNumDisp = inv.data.invNumber ? escapeHtml(inv.data.invNumber) + ' &middot; ' : '';
@@ -2673,7 +2678,7 @@ async function renderDashboard(){
                 <div class="inv-name">${clientName}</div>
                 <div class="inv-total">${fmt(s.total)}</div>
               </div>
-              <div class="inv-card-meta">${invNumDisp}${venue} &middot; ${dateDisp}</div>
+              <div class="inv-card-meta">${invNumDisp}${venue}${eventDateDisp ? ' &middot; ' + eventDateDisp : ''} &middot; ${dateDisp}</div>
               <div class="inv-card-bottom">
                 ${badge}
                 <span class="inv-card-balance">${isQuote ? 'Quotation' : (isDue ? 'Due ' + fmt(s.balance) : 'Fully paid')}</span>
