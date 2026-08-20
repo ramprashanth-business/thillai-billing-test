@@ -389,6 +389,27 @@
   .adv-line .btn-remove, .disc-line .btn-remove{width:22px;height:22px;min-width:22px;min-height:22px;padding:0;font-size:11px;flex-shrink:0;}
   .disc-line .val{color:var(--danger);}
 
+  /* ---------- advance payment mode ---------- */
+  .sum-row.adv-line{flex-wrap:wrap;}
+  .mode-field{position:relative;display:inline-block;}
+  .mode-field select{
+    position:relative;color:transparent !important;background:transparent;border:none;
+    border-bottom:1px dashed var(--line);font-family:'Inter',sans-serif;font-size:12.5px;
+    padding:0 12px 0 0;cursor:pointer;max-width:88px;
+  }
+  .mode-field select option{color:#1a1f2b !important;background:#fff !important;}
+  .mode-field .mode-disp{
+    position:absolute;left:0;top:0;right:12px;bottom:0;display:flex;align-items:center;
+    pointer-events:none;white-space:nowrap;overflow:hidden;font-size:12.5px;color:var(--text-soft);
+  }
+  .adv-txn-row{flex-basis:100%;display:flex;justify-content:flex-end;align-items:center;gap:6px;margin-top:2px;}
+  .adv-txn-row .txn-lbl{font-size:11.5px;color:var(--text-soft);white-space:nowrap;}
+  .adv-txn-row .adv-txn-input{
+    border:none;border-bottom:1px dashed var(--line);background:transparent;font-family:'Inter',sans-serif;
+    font-size:12.5px;color:var(--text);width:150px;text-align:right;
+  }
+  .exporting .adv-txn-row[style*="display: none"]{display:none !important;}
+
   /* ---------- footer ---------- */
   .footer{padding:20px 18px 22px;text-align:center;border-top:1px solid var(--line);margin-top:18px;}
   .footer .thanks{font-family:'Manrope',sans-serif;font-weight:700;font-size:13.5px;color:var(--navy);}
@@ -495,7 +516,7 @@
 
   /* ---------- public shared-invoice view ---------- */
   .public-view .no-export{display:none !important;}
-  .public-view #sheet input, .public-view #sheet textarea{pointer-events:none;}
+  .public-view #sheet input, .public-view #sheet textarea, .public-view #sheet select{pointer-events:none;}
   #publicViewBanner{max-width:840px;margin:0 auto 16px;background:var(--navy);color:#fff;border-radius:14px;padding:16px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
   #publicViewBanner .pvb-title{font-family:'Manrope',sans-serif;font-weight:800;font-size:16px;}
   #publicViewBanner .pvb-sub{font-size:12px;color:#c3cbdb;margin-top:2px;}
@@ -1713,17 +1734,43 @@ function escapeAttr(s){
   return (s||'').toString().replace(/&/g,'&amp;').replace(/"/g,'&quot;');
 }
 
-function addAdvance(dateVal, amtVal){
+function advModeLabel(v){
+  if(v === 'gpay') return 'GPay';
+  if(v === 'netbanking') return 'Net Banking';
+  return 'Hand Cash';
+}
+
+function onAdvModeChange(select){
+  const line = select.closest('.adv-line');
+  const field = select.closest('.mode-field');
+  const disp = field && field.querySelector('.mode-disp');
+  if(disp) disp.textContent = advModeLabel(select.value);
+  const txnRow = line && line.querySelector('.adv-txn-row');
+  if(txnRow) txnRow.style.display = select.value === 'cash' ? 'none' : 'flex';
+  recalc();
+}
+
+function addAdvance(dateVal, amtVal, modeVal, txnVal){
   const wrap = document.getElementById('advRows');
   const row = document.createElement('div');
   row.className = 'sum-row adv-line';
+  const mode = modeVal || 'cash';
   row.innerHTML = `
-    <div class="lbl"><button class="btn-remove no-export" onclick="this.closest('.adv-line').remove(); recalc();">✕</button>Advance <span class="date-field"><input type="date" value="${dateVal||''}" oninput="paintDate(this)"><span class="date-disp"></span></span></div>
+    <div class="lbl"><button class="btn-remove no-export" onclick="this.closest('.adv-line').remove(); recalc();">✕</button>Advance <span class="date-field"><input type="date" value="${dateVal||''}" oninput="paintDate(this)"><span class="date-disp"></span></span>
+      <span class="mode-field"><select class="adv-mode-input" onchange="onAdvModeChange(this)">
+        <option value="cash" ${mode==='cash'?'selected':''}>Hand Cash</option>
+        <option value="gpay" ${mode==='gpay'?'selected':''}>GPay</option>
+        <option value="netbanking" ${mode==='netbanking'?'selected':''}>Net Banking</option>
+      </select><span class="mode-disp"></span></span>
+    </div>
     <div class="val">- <input type="text" class="adv-amt-input" value="${amtVal||''}" placeholder="0" oninput="recalc()" inputmode="decimal">
     </div>
+    <div class="adv-txn-row" style="display:${mode==='cash'?'none':'flex'};"><span class="txn-lbl">Txn ID</span><input type="text" class="adv-txn-input" value="${escapeAttr(txnVal||'')}" placeholder="Transaction ID" oninput="recalc()"></div>
   `;
   wrap.appendChild(row);
   paintDate(row.querySelector('input[type="date"]'));
+  const dispEl = row.querySelector('.mode-disp');
+  if(dispEl) dispEl.textContent = advModeLabel(mode);
   recalc();
 }
 
@@ -1935,7 +1982,15 @@ function serializeInvoice(){
   document.querySelectorAll('#advRows .adv-line').forEach(row=>{
     const dateInput = row.querySelector('input[type="date"]');
     const amtInput = row.querySelector('.adv-amt-input');
-    advances.push({ date: dateInput ? dateInput.value : '', amount: amtInput ? amtInput.value : '' });
+    const modeInput = row.querySelector('.adv-mode-input');
+    const txnInput = row.querySelector('.adv-txn-input');
+    const mode = modeInput ? modeInput.value : 'cash';
+    advances.push({
+      date: dateInput ? dateInput.value : '',
+      amount: amtInput ? amtInput.value : '',
+      mode,
+      txnId: mode === 'cash' ? '' : (txnInput ? txnInput.value : '')
+    });
   });
   return {
     kind: document.getElementById('docKind').value || 'invoice',
@@ -1974,7 +2029,7 @@ function loadInvoiceIntoEditor(data){
   (data.items||[]).forEach(it => makeItem({title:it.title, qty:it.qty, rate:it.rate, subs:it.subs}));
   (data.comp||[]).forEach(c => addComp(c));
   (data.discounts||[]).forEach(dsc => addDiscount(dsc.label, dsc.amount));
-  (data.advances||[]).forEach(a => addAdvance(a.date, a.amount));
+  (data.advances||[]).forEach(a => addAdvance(a.date, a.amount, a.mode, a.txnId));
   recalc();
   paintAllDates();
   updateCompBoxState();
