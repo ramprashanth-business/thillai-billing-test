@@ -409,6 +409,7 @@
     font-size:12.5px;color:var(--text);width:150px;text-align:right;
   }
   .exporting .adv-txn-row[style*="display: none"]{display:none !important;}
+  .adv-amt-input.locked{color:var(--text-soft);cursor:pointer;border-bottom-style:solid;}
 
   /* ---------- footer ---------- */
   .footer{padding:20px 18px 22px;text-align:center;border-top:1px solid var(--line);margin-top:18px;}
@@ -1766,7 +1767,7 @@ function addAdvance(dateVal, amtVal, modeVal, txnVal){
         <option value="netbanking" ${mode==='netbanking'?'selected':''}>Net Banking</option>
       </select><span class="mode-disp"></span></span>
     </div>
-    <div class="val">- <input type="text" class="adv-amt-input" value="${amtVal||''}" placeholder="0" oninput="recalc()" inputmode="decimal">
+    <div class="val">- <input type="text" class="adv-amt-input" value="${amtVal||''}" placeholder="0" oninput="recalc()" onblur="lockAdvAmt(this)" onfocus="unlockAdvAmt(this)" inputmode="decimal">
     </div>
     <div class="adv-txn-row" style="display:${mode==='cash'?'none':'flex'};"><span class="txn-lbl">Txn ID</span><input type="text" class="adv-txn-input" value="${escapeAttr(txnVal||'')}" placeholder="Transaction ID" oninput="recalc()"></div>
   `;
@@ -1774,7 +1775,20 @@ function addAdvance(dateVal, amtVal, modeVal, txnVal){
   paintDate(row.querySelector('input[type="date"]'));
   const dispEl = row.querySelector('.mode-disp');
   if(dispEl) dispEl.textContent = advModeLabel(mode);
+  const amtEl = row.querySelector('.adv-amt-input');
+  if(amtEl) lockAdvAmt(amtEl);
   recalc();
+}
+
+function lockAdvAmt(input){
+  if(input.value.trim() !== ''){
+    input.readOnly = true;
+    input.classList.add('locked');
+  }
+}
+function unlockAdvAmt(input){
+  input.readOnly = false;
+  input.classList.remove('locked');
 }
 
 function addComp(text){
