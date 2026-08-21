@@ -391,25 +391,35 @@
 
   /* ---------- advance payment mode ---------- */
   .sum-row.adv-line{flex-wrap:wrap;}
+  .adv-mode-row{
+    flex-basis:100%;display:flex;justify-content:space-between;align-items:center;
+    gap:10px;margin-top:6px;flex-wrap:wrap;
+  }
   .mode-field{position:relative;display:inline-block;}
   .mode-field select{
     position:relative;color:transparent !important;background:transparent;border:none;
     border-bottom:1px dashed var(--line);font-family:'Inter',sans-serif;font-size:12.5px;
-    padding:0 12px 0 0;cursor:pointer;max-width:88px;
+    padding:0 14px 3px 0;cursor:pointer;width:100px;
   }
   .mode-field select option{color:#1a1f2b !important;background:#fff !important;}
   .mode-field .mode-disp{
-    position:absolute;left:0;top:0;right:12px;bottom:0;display:flex;align-items:center;
+    position:absolute;left:0;top:0;right:14px;bottom:3px;display:flex;align-items:center;
     pointer-events:none;white-space:nowrap;overflow:hidden;font-size:12.5px;color:var(--text-soft);
   }
-  .adv-txn-row{flex-basis:100%;display:flex;justify-content:flex-end;align-items:center;gap:6px;margin-top:2px;}
-  .adv-txn-row .txn-lbl{font-size:11.5px;color:var(--text-soft);white-space:nowrap;}
+  .adv-txn-row{display:flex;align-items:center;gap:6px;min-width:0;}
+  .adv-txn-row .txn-lbl{font-size:11px;color:var(--text-soft);white-space:nowrap;flex-shrink:0;}
   .adv-txn-row .adv-txn-input{
     border:none;border-bottom:1px dashed var(--line);background:transparent;font-family:'Inter',sans-serif;
-    font-size:12.5px;color:var(--text);width:150px;text-align:right;
+    font-size:12.5px;color:var(--text);width:130px;max-width:45vw;text-align:right;min-width:0;padding-bottom:3px;
   }
   .exporting .adv-txn-row[style*="display: none"]{display:none !important;}
   .adv-amt-input.locked{color:var(--text-soft);cursor:pointer;border-bottom-style:solid;}
+
+  @media (max-width:400px){
+    .adv-mode-row{gap:6px;}
+    .mode-field select{width:84px;}
+    .adv-txn-row .adv-txn-input{width:100px;max-width:40vw;}
+  }
 
   /* ---------- footer ---------- */
   .footer{padding:20px 18px 22px;text-align:center;border-top:1px solid var(--line);margin-top:18px;}
@@ -1761,15 +1771,17 @@ function addAdvance(dateVal, amtVal, modeVal, txnVal){
   const mode = modeVal || 'cash';
   row.innerHTML = `
     <div class="lbl"><button class="btn-remove no-export" onclick="this.closest('.adv-line').remove(); recalc();">✕</button>Advance <span class="date-field"><input type="date" value="${dateVal||''}" oninput="paintDate(this)"><span class="date-disp"></span></span>
+    </div>
+    <div class="val">- <input type="text" class="adv-amt-input" value="${amtVal||''}" placeholder="0" oninput="recalc()" onblur="lockAdvAmt(this)" onfocus="unlockAdvAmt(this)" inputmode="decimal">
+    </div>
+    <div class="adv-mode-row">
       <span class="mode-field"><select class="adv-mode-input" onchange="onAdvModeChange(this)">
         <option value="cash" ${mode==='cash'?'selected':''}>Hand Cash</option>
         <option value="gpay" ${mode==='gpay'?'selected':''}>GPay</option>
         <option value="netbanking" ${mode==='netbanking'?'selected':''}>Net Banking</option>
       </select><span class="mode-disp"></span></span>
+      <div class="adv-txn-row" style="display:${mode==='cash'?'none':'flex'};"><span class="txn-lbl">Txn ID</span><input type="text" class="adv-txn-input" value="${escapeAttr(txnVal||'')}" placeholder="Transaction ID" oninput="recalc()"></div>
     </div>
-    <div class="val">- <input type="text" class="adv-amt-input" value="${amtVal||''}" placeholder="0" oninput="recalc()" onblur="lockAdvAmt(this)" onfocus="unlockAdvAmt(this)" inputmode="decimal">
-    </div>
-    <div class="adv-txn-row" style="display:${mode==='cash'?'none':'flex'};"><span class="txn-lbl">Txn ID</span><input type="text" class="adv-txn-input" value="${escapeAttr(txnVal||'')}" placeholder="Transaction ID" oninput="recalc()"></div>
   `;
   wrap.appendChild(row);
   paintDate(row.querySelector('input[type="date"]'));
