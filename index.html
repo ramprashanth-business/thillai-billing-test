@@ -644,7 +644,12 @@
   .trend-chart{width:100%;height:auto;display:block;}
   .trend-bar-bg{fill:var(--ok-bg);}
   .trend-bar{fill:var(--amber);}
-  .trend-label{font-family:'Inter',sans-serif;font-size:9px;fill:var(--text-soft);}
+  .trend-label{font-family:'Inter',sans-serif;font-size:12px;fill:var(--text-soft);}
+  .trend-val{font-family:'Inter',sans-serif;font-size:10.5px;font-weight:600;fill:var(--text-soft);}
+  .trend-bar-billed{fill:var(--badge-quote-color);opacity:.85;}
+  .trend-bar-recv{fill:var(--amber);}
+  .trend-legend{display:flex;gap:12px;font-size:11px;color:var(--text-soft);align-items:center;}
+  .trend-legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:-1px;}
   .trend-empty{padding:18px 4px 4px;text-align:center;color:var(--text-soft);font-size:12px;}
 
   /* search + filter */
@@ -706,6 +711,7 @@
   .inv-badge.due{background:var(--badge-due-bg);color:var(--danger);}
   .inv-badge.due.overdue{background:var(--danger);color:#fff;}
   .inv-badge.settled{background:var(--amber-soft);color:var(--amber);}
+  .inv-badge.ongoing{background:var(--badge-quote-bg);color:var(--badge-quote-color);}
   .inv-badge.quote{background:var(--badge-quote-bg);color:var(--badge-quote-color);}
   .inv-card-balance{font-size:12px;color:var(--text-soft);}
   .inv-card-actions{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;padding-top:2px;}
@@ -962,8 +968,8 @@
 
   <div id="trendCard" class="trend-card no-export" style="display:none;">
     <div class="trend-card-head">
-      <div class="t">Billing trend</div>
-      <div class="s">last 6 months</div>
+      <div class="t">Billing &amp; income trend</div>
+      <div class="trend-legend"><span><i style="background:var(--badge-quote-color);opacity:.85"></i>Billed</span><span><i style="background:var(--amber)"></i>Income</span></div>
     </div>
     <div id="trendChartWrap"></div>
   </div>
@@ -975,9 +981,10 @@
     </div>
     <div class="dash-filters">
       <button class="chip active" data-filter="all" onclick="setDashFilter('all')">All</button>
+      <button class="chip" data-filter="ongoing" onclick="setDashFilter('ongoing')">Ongoing</button>
       <button class="chip" data-filter="due" onclick="setDashFilter('due')">Due</button>
       <button class="chip" data-filter="settled" onclick="setDashFilter('settled')">Settled</button>
-      <button class="chip" data-filter="quote" onclick="setDashFilter('quote')">Quotes</button>
+      <button class="chip" data-filter="quote" onclick="setDashFilter('quote')">Quotation</button>
     </div>
   </div>
 
@@ -1241,43 +1248,71 @@ function formatDMY(iso){
 }
 
 // The "Dates" field on an invoice is free text (e.g. "11 & 12 Jul 2026",
-// "16/07/2026", "16 Jul 2026") rather than a strict date picker, since
-// events can span multiple days. This tries a few reasonable ways to read
-// it, preferring the LAST day mentioned (an event isn't over until its
-// final day) so overdue tracking counts from when the event actually
-// finished, not from whenever the invoice happened to be created.
+// "30/11/2026", "30 Nov 2026") rather than a strict date picker, since
+// events can span multiple days. This reads it day-first (DD/MM/YYYY, like
+// the rest of this app) and returns the LAST day mentioned at local
+// midnight, because an event isn't over until its final day.
 function parseEventEndDate(str){
   if(!str) return null;
   str = String(str).trim();
   if(!str) return null;
-
-  // Plain ISO-ish or month-name formats JS already understands.
-  let d = new Date(str);
-  if(!isNaN(d.getTime())) return d;
-
-  // DD/MM/YYYY or DD-MM-YYYY (day-first, matching the rest of this app).
-  let m = str.match(/\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})\b/);
-  if(m){
-    let [, dd, mm, yy] = m;
-    if(yy.length === 2) yy = '20' + yy;
-    d = new Date(+yy, +mm - 1, +dd);
-    if(!isNaN(d.getTime())) return d;
-  }
-
-  // Free text like "11 & 12 Jul 2026" — find the month + year mentioned,
-  // and use the largest day number in the string as the event's last day.
+  let best = null;
+  const consider = d => { if(d && !isNaN(d.getTime()) && (!best || d > best)) best = d; };
   const MONTHS = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
-  const monthMatch = str.toLowerCase().match(/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\D{0,6}(\d{4})/);
-  if(monthMatch){
-    const monthIdx = MONTHS.indexOf(monthMatch[1]);
-    const year = +monthMatch[2];
-    const dayNums = (str.match(/\d{1,2}/g) || []).map(n=>+n).filter(n=>n>=1 && n<=31);
-    if(dayNums.length){
-      d = new Date(year, monthIdx, Math.max(...dayNums));
-      if(!isNaN(d.getTime())) return d;
-    }
+
+  // 1) DD/MM/YYYY, DD-MM-YYYY, DD.MM.YYYY (all matches, latest wins)
+  let re = /\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})\b/g, m;
+  while((m = re.exec(str))){
+    let yy = m[3]; if(yy.length === 2) yy = '20' + yy;
+    if(+m[2] >= 1 && +m[2] <= 12 && +m[1] >= 1 && +m[1] <= 31) consider(new Date(+yy, +m[2]-1, +m[1]));
   }
+  if(best) return best;
+
+  // 2) ISO YYYY-MM-DD
+  re = /\b(\d{4})-(\d{2})-(\d{2})\b/g;
+  while((m = re.exec(str))) consider(new Date(+m[1], +m[2]-1, +m[3]));
+  if(best) return best;
+
+  // 3) Month-name text: "11 & 12 Jul 2026", "30 Nov 2026", "Nov 30, 2026"
+  const low = str.toLowerCase();
+  const ym = low.match(/\b(20\d{2})\b/);
+  const year = ym ? +ym[1] : new Date().getFullYear();
+  const mon = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*';
+  re = new RegExp('\\b(\\d{1,2})\\s*(?:st|nd|rd|th)?\\s*' + mon + '\\b', 'g');
+  while((m = re.exec(low))) consider(new Date(year, MONTHS.indexOf(m[2]), +m[1]));
+  re = new RegExp('\\b' + mon + '\\.?\\s*(\\d{1,2})\\b(?!\\d)', 'g');
+  while((m = re.exec(low))) consider(new Date(year, MONTHS.indexOf(m[1]), +m[2]));
+  if(best) return best;
+
+  // 4) Anything JS can read on its own
+  const d = new Date(str);
+  if(!isNaN(d.getTime())) return new Date(d.getFullYear(), d.getMonth(), d.getDate());
   return null;
+}
+
+function startOfToday(){
+  const n = new Date();
+  return new Date(n.getFullYear(), n.getMonth(), n.getDate());
+}
+
+// Status of a saved invoice/quotation:
+//  quote   - a quotation
+//  settled - fully paid
+//  ongoing - balance pending but the event isn't over yet (event end date is today or later)
+//  due     - balance pending and the event ended before today (due starts the day after the event)
+function getInvStatus(data){
+  if(data.kind === 'quote') return { key:'quote' };
+  const sum = computeSummaryFromData(data);
+  if(sum.balance <= 0) return { key:'settled', sum };
+  let base = parseEventEndDate(data.eventDate);
+  if(!base && data.invDate && /^\d{4}-\d{2}-\d{2}/.test(data.invDate)){
+    const [y,mo,d] = data.invDate.slice(0,10).split('-').map(Number);
+    base = new Date(y, mo-1, d);
+  }
+  if(!base) return { key:'due', daysDue:0, sum };
+  const diff = Math.round((startOfToday() - base) / 86400000);
+  if(diff <= 0) return { key:'ongoing', daysToEvent:-diff, sum };
+  return { key:'due', daysDue:diff, sum };
 }
 
 function paintDate(input){
@@ -2330,45 +2365,61 @@ function renderTrendChart(list){
   const wrap = document.getElementById('trendChartWrap');
   const card = document.getElementById('trendCard');
   // bucket invoices by year-month of invDate (fallback: updatedAt)
-  const buckets = {}; // 'YYYY-MM' -> total
+  // billed = invoice total, income = amount actually received (total - balance)
+  const buckets = {}; // 'YYYY-MM' -> {billed, income}
   list.forEach(inv=>{
     const iso = inv.data.invDate;
     let key;
     if(iso && /^\d{4}-\d{2}/.test(iso)) key = iso.slice(0,7);
     else key = new Date(inv.updatedAt||Date.now()).toISOString().slice(0,7);
-    const s = computeSummaryFromData(inv.data);
-    buckets[key] = (buckets[key]||0) + s.total;
+    const sm = computeSummaryFromData(inv.data);
+    const b = buckets[key] || (buckets[key] = { billed:0, income:0 });
+    b.billed += sm.total;
+    b.income += Math.max(0, sm.total - sm.balance);
   });
   const now = new Date();
   const months = [];
   for(let i=5;i>=0;i--){
     const d = new Date(now.getFullYear(), now.getMonth()-i, 1);
-    months.push(d.toISOString().slice(0,7));
+    months.push(d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0'));
   }
-  const values = months.map(m => buckets[m] || 0);
-  const hasAny = values.some(v=>v>0);
-  if(!hasAny){
+  const billedV = months.map(m => (buckets[m] ? buckets[m].billed : 0));
+  const incomeV = months.map(m => (buckets[m] ? buckets[m].income : 0));
+  if(!billedV.some(v=>v>0) && !incomeV.some(v=>v>0)){
     card.style.display = 'none';
     return;
   }
   card.style.display = '';
-  const max = Math.max(...values, 1);
-  const W = 600, H = 130, padB = 20, padT = 8, gap = 14;
-  const barW = (W - gap*(months.length-1)) / months.length;
+  const max = Math.max(...billedV, ...incomeV, 1);
+  const W = 600, H = 160, padB = 22, padT = 18, gap = 14, inner = 3;
+  const groupW = (W - gap*(months.length-1)) / months.length;
+  const barW = (groupW - inner) / 2;
+  const chartH = H - padB - padT;
+  const compact = n => {
+    n = Math.round(n);
+    if(n >= 10000000) return (n/10000000).toFixed(1).replace(/\.0$/,'') + 'Cr';
+    if(n >= 100000) return (n/100000).toFixed(1).replace(/\.0$/,'') + 'L';
+    if(n >= 1000) return (n/1000).toFixed(1).replace(/\.0$/,'') + 'k';
+    return String(n);
+  };
   const monthLbl = m => {
     const [y,mo] = m.split('-');
     return new Date(y, mo-1, 1).toLocaleDateString('en-IN',{month:'short'});
   };
   let bars = '';
   months.forEach((m,i)=>{
-    const x = i*(barW+gap);
-    const h = Math.round(((values[i]/max) * (H-padB-padT)));
-    const y = H - padB - h;
-    bars += `<rect class="trend-bar-bg" x="${x}" y="${padT}" width="${barW}" height="${H-padB-padT}" rx="5"></rect>`;
-    if(h>0) bars += `<rect class="trend-bar" x="${x}" y="${y}" width="${barW}" height="${Math.max(h,3)}" rx="5"></rect>`;
-    bars += `<text class="trend-label" x="${x+barW/2}" y="${H-4}" text-anchor="middle">${monthLbl(m)}</text>`;
+    const gx = i*(groupW+gap);
+    bars += `<rect class="trend-bar-bg" x="${gx}" y="${padT}" width="${groupW}" height="${chartH}" rx="5"></rect>`;
+    [[billedV[i],'trend-bar-billed',gx],[incomeV[i],'trend-bar-recv',gx+barW+inner]].forEach(([v,cls,x])=>{
+      if(v <= 0) return;
+      const h = Math.max(Math.round((v/max)*chartH), 3);
+      const y = H - padB - h;
+      bars += `<rect class="trend-bar ${cls}" x="${x}" y="${y}" width="${barW}" height="${h}" rx="4"></rect>`;
+      bars += `<text class="trend-val" x="${x+barW/2}" y="${y-3}" text-anchor="middle">${compact(v)}</text>`;
+    });
+    bars += `<text class="trend-label" x="${gx+groupW/2}" y="${H-5}" text-anchor="middle">${monthLbl(m)}</text>`;
   });
-  wrap.innerHTML = `<svg class="trend-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${bars}</svg>`;
+  wrap.innerHTML = `<svg class="trend-chart" viewBox="0 0 ${W} ${H}">${bars}</svg>`;
 }
 
 async function backfillInvoiceNumbers(list){
@@ -2594,14 +2645,18 @@ async function renderDashboard(){
   const trashList = list.filter(inv => inv.data && inv.data.deletedAt);
 
   // ---- totals across all saved invoices (quotations don't count as billed revenue) ----
-  let sumBilled = 0, sumDue = 0;
+  // Total Due only counts invoices whose event is already over; balances on
+  // events that are today/upcoming are "Ongoing" and shown separately.
+  let sumBilled = 0, sumBalanceAll = 0, sumDue = 0, sumOngoing = 0, dueCount = 0, ongoingCount = 0;
   const billedList = activeList.filter(inv => inv.data.kind !== 'quote');
   billedList.forEach(inv=>{
-    const s = computeSummaryFromData(inv.data);
-    sumBilled += s.total;
-    sumDue += s.balance;
+    const st = getInvStatus(inv.data);
+    sumBilled += st.sum.total;
+    sumBalanceAll += st.sum.balance;
+    if(st.key === 'due'){ sumDue += st.sum.balance; dueCount++; }
+    else if(st.key === 'ongoing'){ sumOngoing += st.sum.balance; ongoingCount++; }
   });
-  const sumReceived = sumBilled - sumDue;
+  const sumReceived = sumBilled - sumBalanceAll;
   const pctReceived = sumBilled > 0 ? Math.round((sumReceived/sumBilled)*100) : 0;
   dashSummary.style.display = '';
   document.getElementById('dashTotalBilled').textContent = fmt(sumBilled);
@@ -2609,7 +2664,7 @@ async function renderDashboard(){
   document.getElementById('dashReceived').textContent = fmt(sumReceived);
   document.getElementById('dashReceivedPct').textContent = pctReceived + '% collected';
   document.getElementById('dashTotalDue').textContent = fmt(sumDue);
-  document.getElementById('dashReceivedSub').textContent = (billedList.filter(inv=>computeSummaryFromData(inv.data).balance > 0).length) + ' pending';
+  document.getElementById('dashReceivedSub').textContent = dueCount + ' due' + (ongoingCount ? ' · ' + fmt(sumOngoing) + ' ongoing' : '');
 
   renderTrendChart(billedList);
 
@@ -2626,10 +2681,11 @@ async function renderDashboard(){
   const q = (document.getElementById('dashSearch').value || '').trim().toLowerCase();
   const sourceList = dashFilter === 'trash' ? trashList : activeList;
   let filtered = sourceList.filter(inv=>{
-    const s = computeSummaryFromData(inv.data);
-    if(dashFilter === 'due' && !(inv.data.kind !== 'quote' && s.balance > 0)) return false;
-    if(dashFilter === 'settled' && !(inv.data.kind !== 'quote' && s.balance <= 0)) return false;
-    if(dashFilter === 'quote' && inv.data.kind !== 'quote') return false;
+    const st = getInvStatus(inv.data);
+    if(dashFilter === 'ongoing' && st.key !== 'ongoing') return false;
+    if(dashFilter === 'due' && st.key !== 'due') return false;
+    if(dashFilter === 'settled' && st.key !== 'settled') return false;
+    if(dashFilter === 'quote' && st.key !== 'quote') return false;
     if(q){
       const hay = ((inv.data.contactName||'') + ' ' + (inv.data.venueName||'') + ' ' + (inv.data.eventDate||'')).toLowerCase();
       if(!hay.includes(q)) return false;
@@ -2682,19 +2738,22 @@ async function renderDashboard(){
       const clientName = escapeHtml(inv.data.contactName) || 'Untitled client';
       const venue = escapeHtml(inv.data.venueName) || 'No venue set';
       const eventDateDisp = escapeHtml(inv.data.eventDate) || '';
-      const isDue = s.balance > 0;
-      const isQuote = inv.data.kind === 'quote';
+      const st = getInvStatus(inv.data);
+      const isQuote = st.key === 'quote';
+      const isOngoing = st.key === 'ongoing';
+      const isDue = st.key === 'due';
+      const isPending = isDue || isOngoing; // balance still unpaid
       const invNumDisp = inv.data.invNumber ? escapeHtml(inv.data.invNumber) + ' &middot; ' : '';
-      const overdueBaseDate = parseEventEndDate(inv.data.eventDate) || (inv.data.invDate ? new Date(inv.data.invDate) : null);
-      const daysOverdue = (isDue && !isQuote && overdueBaseDate && !isNaN(overdueBaseDate.getTime()))
-        ? Math.max(0, Math.floor((Date.now() - overdueBaseDate.getTime()) / 86400000))
-        : 0;
-      const overdueTag = daysOverdue > 0 ? ` &middot; ${daysOverdue}d overdue` : '';
+      const daysOverdue = isDue ? st.daysDue : 0;
+      const overdueTag = daysOverdue > 0 ? ` &middot; ${daysOverdue}d` : '';
+      const ongoingTag = isOngoing ? (st.daysToEvent === 0 ? ' &middot; today' : ` &middot; in ${st.daysToEvent}d`) : '';
       const badge = isQuote
-        ? `<span class="inv-badge quote">Quote</span>`
-        : (isDue
-          ? `<span class="inv-badge due${daysOverdue > 14 ? ' overdue' : ''}">Due${overdueTag}</span>`
-          : `<span class="inv-badge settled">Settled</span>`);
+        ? `<span class="inv-badge quote">Quotation</span>`
+        : (isOngoing
+          ? `<span class="inv-badge ongoing">Ongoing${ongoingTag}</span>`
+          : (isDue
+            ? `<span class="inv-badge due${daysOverdue > 14 ? ' overdue' : ''}">Due${overdueTag}</span>`
+            : `<span class="inv-badge settled">Settled</span>`));
       return `
         <div class="inv-card">
           <div class="inv-card-main" onclick="openEditInvoice('${inv.id}')">
@@ -2707,13 +2766,13 @@ async function renderDashboard(){
               <div class="inv-card-meta">${invNumDisp}${venue}${eventDateDisp ? ' &middot; ' + eventDateDisp : ''} &middot; ${dateDisp}</div>
               <div class="inv-card-bottom">
                 ${badge}
-                <span class="inv-card-balance">${isQuote ? 'Quotation' : (isDue ? 'Due ' + fmt(s.balance) : 'Fully paid')}</span>
+                <span class="inv-card-balance">${isQuote ? 'Quotation' : (isDue ? 'Due ' + fmt(s.balance) : (isOngoing ? 'Balance ' + fmt(s.balance) : 'Fully paid'))}</span>
               </div>
             </div>
           </div>
           <div class="inv-card-actions no-export">
             ${currentUserPermissions.can_edit ? `<button class="btn-text" onclick="openEditInvoice('${inv.id}')">Edit</button>` : ''}
-            ${isDue && !isQuote && currentUserPermissions.can_share ? `<button class="btn-text" style="color:#2fae5f;" onclick="sendWhatsAppReminder('${inv.id}')">📱 Remind</button>` : ''}
+            ${isPending && !isQuote && currentUserPermissions.can_share ? `<button class="btn-text" style="color:#2fae5f;" onclick="sendWhatsAppReminder('${inv.id}')">📱 Remind</button>` : ''}
             ${currentUserPermissions.can_share ? `<button class="btn-text" onclick="shareInvoicePDF('${inv.id}')">Share PDF</button>` : ''}
             ${currentUserPermissions.can_share ? (inv.isPublic
               ? `<button class="btn-text" style="color:#4a5ee0;" onclick="shareInvoiceLink('${inv.id}', true)">🔗 Copy Link</button><button class="btn-text" onclick="revokeInvoiceLink('${inv.id}')">Revoke Link</button>`
