@@ -1278,9 +1278,10 @@ function parseEventEndDate(str){
   const ym = low.match(/\b(20\d{2})\b/);
   const year = ym ? +ym[1] : new Date().getFullYear();
   const mon = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*';
-  re = new RegExp('\\b(\\d{1,2})\\s*(?:st|nd|rd|th)?\\s*' + mon + '\\b', 'g');
+  const sep = '[\\s\\/\\-.,]*';
+  re = new RegExp('\\b(\\d{1,2})' + sep + '(?:st|nd|rd|th)?' + sep + mon + '\\b', 'g');
   while((m = re.exec(low))) consider(new Date(year, MONTHS.indexOf(m[2]), +m[1]));
-  re = new RegExp('\\b' + mon + '\\.?\\s*(\\d{1,2})\\b(?!\\d)', 'g');
+  re = new RegExp('\\b' + mon + sep + '(\\d{1,2})\\b(?!\\d)', 'g');
   while((m = re.exec(low))) consider(new Date(year, MONTHS.indexOf(m[1]), +m[2]));
   if(best) return best;
 
@@ -2364,13 +2365,16 @@ function initials(name){
 function renderTrendChart(list){
   const wrap = document.getElementById('trendChartWrap');
   const card = document.getElementById('trendCard');
-  // bucket invoices by year-month of invDate (fallback: updatedAt)
+  // bucket invoices by year-month of the EVENT date (last event day);
+  // fallback: invoice date, then updatedAt.
   // billed = invoice total, income = amount actually received (total - balance)
   const buckets = {}; // 'YYYY-MM' -> {billed, income}
   list.forEach(inv=>{
     const iso = inv.data.invDate;
+    const ev = parseEventEndDate(inv.data.eventDate);
     let key;
-    if(iso && /^\d{4}-\d{2}/.test(iso)) key = iso.slice(0,7);
+    if(ev) key = ev.getFullYear() + '-' + String(ev.getMonth()+1).padStart(2,'0');
+    else if(iso && /^\d{4}-\d{2}/.test(iso)) key = iso.slice(0,7);
     else key = new Date(inv.updatedAt||Date.now()).toISOString().slice(0,7);
     const sm = computeSummaryFromData(inv.data);
     const b = buckets[key] || (buckets[key] = { billed:0, income:0 });
