@@ -8,7 +8,7 @@
 // this file uses a network-first strategy, so as long as the number below
 // is bumped, people will get the latest version on their very next reload
 // instead of being stuck on a stale cached copy.
-const CACHE_NAME = 'thillai-billing-shell-v5';
+const CACHE_NAME = 'thillai-billing-shell-v6';
 const APP_SHELL = [
   './',
   './index.html',

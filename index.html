@@ -1404,8 +1404,14 @@ function addSub(btn, listEl, text, qty, rate){
   recalc();
 }
 
+function confirmRemove(what, name){
+  name = (name || '').trim();
+  return window.confirm('Are you sure you want to remove this ' + what + (name ? ' "' + name + '"' : '') + '?');
+}
+
 function removeSub(btn){
   const li = btn.closest('li');
+  if(!confirmRemove('sub item', li.querySelector('textarea').value)) return;
   const subTr = btn.closest('tr.sub-row');
   li.remove();
   if(subTr.querySelector('.sub-list').children.length === 0){
@@ -1416,6 +1422,7 @@ function removeSub(btn){
 
 function removeItem(id){
   const el = document.querySelector(`.item[data-id="${id}"]`);
+  if(!confirmRemove('item', el && el.querySelector('.item-title').value)) return;
   const subEl = document.querySelector(`.sub-row[data-sub-for="${id}"]`);
   if(el) el.remove();
   if(subEl) subEl.remove();
@@ -1796,12 +1803,20 @@ function updateBankDetails(){
   box.style.display = '';
 }
 
+function removeLine(btn, selector, what){
+  const row = btn.closest(selector);
+  const amt = row.querySelector('.disc-amt-input, .adv-amt-input');
+  if(!confirmRemove(what, amt && amt.value ? '₹' + amt.value : '')) return;
+  row.remove();
+  recalc();
+}
+
 function addDiscount(labelVal, amtVal){
   const wrap = document.getElementById('discRows');
   const row = document.createElement('div');
   row.className = 'sum-row disc-line';
   row.innerHTML = `
-    <div class="lbl"><button class="btn-remove no-export" onclick="this.closest('.disc-line').remove(); recalc();">✕</button><input type="text" class="disc-label-input" value="${escapeAttr(labelVal||'Discount')}" placeholder="Discount"></div>
+    <div class="lbl"><button class="btn-remove no-export" onclick="removeLine(this, '.disc-line', 'discount')">✕</button><input type="text" class="disc-label-input" value="${escapeAttr(labelVal||'Discount')}" placeholder="Discount"></div>
     <div class="val">- <input type="text" class="disc-amt-input" value="${amtVal||''}" placeholder="0" oninput="recalc()" inputmode="decimal">
     </div>
   `;
@@ -1835,7 +1850,7 @@ function addAdvance(dateVal, amtVal, modeVal, txnVal){
   row.className = 'sum-row adv-line';
   const mode = modeVal || 'cash';
   row.innerHTML = `
-    <div class="lbl"><button class="btn-remove no-export" onclick="this.closest('.adv-line').remove(); recalc();">✕</button>Advance <span class="date-field"><input type="date" value="${dateVal||''}" oninput="paintDate(this)"><span class="date-disp"></span></span>
+    <div class="lbl"><button class="btn-remove no-export" onclick="removeLine(this, '.adv-line', 'advance payment')">✕</button>Advance <span class="date-field"><input type="date" value="${dateVal||''}" oninput="paintDate(this)"><span class="date-disp"></span></span>
     </div>
     <div class="val">- <input type="text" class="adv-amt-input" value="${amtVal||''}" placeholder="0" oninput="recalc()" onblur="lockAdvAmt(this)" onfocus="unlockAdvAmt(this)" inputmode="decimal">
     </div>
@@ -1868,11 +1883,18 @@ function unlockAdvAmt(input){
   input.classList.remove('locked');
 }
 
+function removeComp(btn){
+  const row = btn.parentElement;
+  if(!confirmRemove('complementary item', row.querySelector('textarea').value)) return;
+  row.remove();
+  updateCompBoxState();
+}
+
 function addComp(text){
   const list = document.getElementById('compList');
   const row = document.createElement('div');
   row.className = 'comp-item';
-  row.innerHTML = `<button class="btn-remove no-export" onclick="this.parentElement.remove(); updateCompBoxState();">✕</button><textarea rows="1" oninput="autoGrow(this)">${text||''}</textarea>`;
+  row.innerHTML = `<button class="btn-remove no-export" onclick="removeComp(this)">✕</button><textarea rows="1" oninput="autoGrow(this)">${text||''}</textarea>`;
   list.appendChild(row);
   updateCompBoxState();
 }
