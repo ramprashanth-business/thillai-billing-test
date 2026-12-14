@@ -442,8 +442,6 @@
   body.exporting{width:900px !important;overflow-x:visible !important;}
   .exporting .sub-list li.zero-rate .sub-rate-input,
   .exporting .sub-list li.zero-rate .sub-amt{visibility:hidden;}
-  .exporting .sub-head.all-zero ~ .sub-list li .sub-rate-input,
-  .exporting .sub-head.all-zero ~ .sub-list li .sub-amt{display:none !important;}
   .exporting .comp-box.is-empty{display:none !important;}
 
   /* ---------- native browser print ---------- */
@@ -546,7 +544,7 @@
   .sync-status.err{color:var(--danger);}
   .sync-status.pending{color:var(--text-soft);}
   .exporting .sub-head.all-zero .sh-rate,
-  .exporting .sub-head.all-zero .sh-amt{display:none !important;}
+  .exporting .sub-head.all-zero .sh-amt{visibility:hidden;}
 
   @media (max-width:400px){
     body{padding:12px 8px 50px;font-size:14px;}
@@ -733,6 +731,22 @@
   .user-row-perms label{display:flex;align-items:center;gap:5px;cursor:pointer;}
   .user-row-role{margin:8px 0;font-size:12.5px;display:flex;align-items:center;gap:8px;}
   .user-row-role select{padding:4px 6px;border-radius:6px;border:1px solid var(--line);background:var(--input-bg);color:var(--text);}
+
+  /* sub-list columns share the main table's widths */
+  .items-table tr.sub-row td{padding:8px 0 10px;}
+  .items-table .sub-wrap{margin:0;padding:8px 0 4px;border:none;box-shadow:inset 3px 0 0 var(--amber), inset 0 0 0 1px var(--line);}
+  .items-table .sub-head, .items-table .sub-list li{gap:0;}
+  .items-table .sub-head::before, .items-table .sub-list li::before{content:"";width:9%;flex:0 0 9%;}
+  .items-table .sub-head .sh-x{display:none;}
+  .items-table .sub-list .sub-remove{margin:0 8px 0 0;}
+  .items-table .sub-head .sh-desc, .items-table .sub-list textarea{padding-left:8px;box-sizing:border-box;}
+  .items-table .sub-head .sh-qty, .items-table .sub-qty-input{width:13%;box-sizing:border-box;text-align:center;}
+  .items-table .sub-head .sh-rate, .items-table .sub-rate-input{width:16%;box-sizing:border-box;text-align:right;padding-right:8px;}
+  .items-table .sub-head .sh-amt, .items-table .sub-amt{width:19%;box-sizing:border-box;text-align:right;padding-right:8px;}
+
+  .sum-row.mid-total{margin:10px 0;padding:14px 18px;background:var(--ok-bg);border:2px solid var(--amber);border-radius:12px;}
+  .sum-row.mid-total .lbl{font-family:'Manrope',sans-serif;font-weight:800;font-size:13px;letter-spacing:.5px;text-transform:uppercase;color:var(--navy);}
+  .sum-row.mid-total .val{font-size:22px;font-weight:800;color:var(--navy);}
 </style>
 </head>
 <body>
