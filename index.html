@@ -375,6 +375,12 @@
     border:none;background:transparent;font-family:'Manrope',sans-serif;font-weight:700;font-size:16px;color:var(--text);
     text-align:right;width:88px;border-bottom:1px dashed var(--line);
   }
+  .sum-row.disc-line .lbl, .sum-row.adv-line .lbl, .sum-row.mid-total .lbl{color:var(--text);font-weight:700;font-size:14.5px;}
+  .sum-row .lbl .disc-label-input{width:140px;text-align:left;font-size:14.5px;font-weight:700;color:var(--text);line-height:1.6;padding:2px 0;}
+  .disc-print{line-height:1.6;white-space:nowrap;}
+  .sum-row.mid-total{border-top:1px solid var(--line);border-bottom:1px solid var(--line);}
+  .sum-row.mid-total .val{font-size:17px;font-weight:800;color:var(--navy);}
+  .exporting .adv-txn-row.txn-empty{display:none !important;}
   .sum-row.subtotal{border-bottom:1px solid var(--line);font-weight:700;}
   .sum-row.subtotal .val{font-size:16.5px;color:var(--navy);}
 
@@ -434,9 +440,10 @@
   .exporting #sheet{border-radius:0;box-shadow:none;}
   .exporting .table-wrap{overflow:visible !important;}
   body.exporting{width:900px !important;overflow-x:visible !important;}
-  .exporting .sub-list li.zero-rate .sub-qty-input,
   .exporting .sub-list li.zero-rate .sub-rate-input,
-  .exporting .sub-list li.zero-rate .sub-amt{display:none !important;}
+  .exporting .sub-list li.zero-rate .sub-amt{visibility:hidden;}
+  .exporting .sub-head.all-zero ~ .sub-list li .sub-rate-input,
+  .exporting .sub-head.all-zero ~ .sub-list li .sub-amt{display:none !important;}
   .exporting .comp-box.is-empty{display:none !important;}
 
   /* ---------- native browser print ---------- */
@@ -538,7 +545,6 @@
   .sync-status.ok{color:var(--ok, #1a8f4c);}
   .sync-status.err{color:var(--danger);}
   .sync-status.pending{color:var(--text-soft);}
-  .exporting .sub-head.all-zero .sh-qty,
   .exporting .sub-head.all-zero .sh-rate,
   .exporting .sub-head.all-zero .sh-amt{display:none !important;}
 
@@ -1098,6 +1104,10 @@
         <div class="val" id="grandTotal">₹0</div>
       </div>
       <div id="discRows"></div>
+      <div class="sum-row mid-total" id="midTotalRow" style="display:none;">
+        <div class="lbl">Grand Total</div>
+        <div class="val" id="midTotalVal">₹0</div>
+      </div>
       <div id="advRows"></div>
     </div>
     <div class="add-adv-row no-export">
@@ -1116,6 +1126,7 @@
       <div class="upi-qr-details">
         <div id="upiQrPayeeName" class="upi-qr-payee"></div>
         <div id="upiQrId" class="upi-qr-id"></div>
+        <div class="upi-qr-id">Phone: 7810003105</div>
       </div>
     </div>
 
@@ -1450,6 +1461,10 @@ function recalc(){
     advTotal += parseFloat(inp.value.replace(/,/g,'')) || 0;
   });
   const balance = netTotal - advTotal;
+  // Show the after-discount total only when both discount and advance exist;
+  // without an advance, the bottom box is already the Grand Total.
+  document.getElementById('midTotalRow').style.display = (discTotal > 0 && advTotal > 0) ? '' : 'none';
+  document.getElementById('midTotalVal').textContent = fmt(netTotal);
   document.getElementById('balanceVal').textContent = fmt(balance);
   const balanceLblEl = document.getElementById('balanceLbl');
   if(balanceLblEl) balanceLblEl.textContent = advTotal > 0 ? 'Balance Due' : 'Grand Total';
@@ -3721,7 +3736,23 @@ async function withExportMode(fn){
     }
   }catch(e){}
   await new Promise(r=>setTimeout(r, 150));
-  try{ await fn(sheet); } finally { document.body.classList.remove('exporting'); }
+  // html2canvas clips text inside inputs, so print the discount label as plain text.
+  const swapped = [];
+  sheet.querySelectorAll('.disc-label-input').forEach(inp=>{
+    const span = document.createElement('span');
+    span.className = 'disc-print';
+    span.textContent = inp.value || 'Discount';
+    inp.after(span);
+    inp.style.display = 'none';
+    swapped.push([inp, span]);
+  });
+  sheet.querySelectorAll('.adv-txn-row').forEach(row=>{
+    row.classList.toggle('txn-empty', !row.querySelector('.adv-txn-input').value.trim());
+  });
+  try{ await fn(sheet); } finally {
+    swapped.forEach(([inp, span])=>{ span.remove(); inp.style.display = ''; });
+    document.body.classList.remove('exporting');
+  }
 }
 
 async function downloadJPG(){
